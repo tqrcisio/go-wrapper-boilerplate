@@ -1,0 +1,25 @@
+services:
+  api:
+    build:
+      context: .
+      args:
+        VERSION: ${VERSION:-prod}
+    image: wrapper-api:latest # CHANGEME: <name>-wrapper-api
+    container_name: wrapper-api # CHANGEME: <name>-wrapper-api
+    env_file: .env
+    environment:
+      PORT: 7000
+    networks:
+      - elastic_internal
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:7000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+
+# External network so the reverse proxy (Caddy) reaches the container by name.
+networks:
+  elastic_internal:
+    external: true

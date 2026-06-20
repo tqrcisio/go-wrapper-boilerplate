@@ -1,0 +1,68 @@
+name: Release & Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: prod
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      version: ${{ steps.semantic.outputs.new_release_version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: cycjimmy/semantic-release-action@v4
+        id: semantic
+        with:
+          extra_plugins: |
+            @semantic-release/changelog
+            @semantic-release/git
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  deploy:
+    needs: release
+    runs-on: [self-hosted, CHANGEME] # CHANGEME: the self-hosted runner label for this service
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write .env from secrets
+        run: |
+          umask 077
+          cat > .env <<EOF
+          API_KEY=${{ secrets.API_KEY }}
+          UPSTREAM_EMAIL=${{ secrets.UPSTREAM_EMAIL }}
+          UPSTREAM_PASSWORD=${{ secrets.UPSTREAM_PASSWORD }}
+          EOF
+
+      - name: Build and start
+        env:
+          VERSION: ${{ needs.release.outputs.version || github.sha }}
+        run: docker compose -f docker-compose.prod.yml up -d --build
+
+      - name: Health check
+        run: |
+          for i in $(seq 1 20); do
+            if docker exec wrapper-api wget -qO- http://localhost:7000/health; then
+              echo; echo "healthy"; exit 0
+            fi
+            sleep 2
+          done
+          echo "health check failed"
+          docker logs --tail 50 wrapper-api
+          exit 1
+
+      - name: Prune dangling images
+        if: always()
+        run: docker image prune -f
