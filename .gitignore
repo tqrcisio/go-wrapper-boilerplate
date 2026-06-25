@@ -18,6 +18,7 @@ go.work.sum
 # Local runtime
 .env
 *.log
+/tmp/
 .playwright-mcp/
 
 # Editor
