@@ -2,7 +2,8 @@ package server
 
 import (
 	"context"
-	"log"
+	"fmt"
+	"net"
 	"net/http"
 	"strconv"
 	"time"
@@ -39,9 +40,27 @@ func (s *Server) Start() error {
 	api.Use(s.apiKey())
 	api.GET("/records", s.listRecords)
 
-	s.http = &http.Server{Addr: addr(s.cfg.Port), Handler: r}
-	log.Printf("wrapper %s on %s (upstream configured: %t)", s.version, s.http.Addr, s.upstream != nil)
-	return s.http.ListenAndServe()
+	ln, err := net.Listen("tcp", addr(s.cfg.Port))
+	if err != nil {
+		return err
+	}
+	s.http = &http.Server{Handler: r}
+	s.banner(ln.Addr().(*net.TCPAddr).Port)
+	return s.http.Serve(ln)
+}
+
+func (s *Server) banner(port int) {
+	base := fmt.Sprintf("http://localhost:%d", port)
+	auth := "open, no API key"
+	if s.cfg.APIKey != "" {
+		auth = "X-API-Key required"
+	}
+	fmt.Printf("\nwrapper %s ready\n"+
+		"  base      %s\n"+
+		"  health    %s/health\n"+
+		"  upstream  %s (configured: %t)\n"+
+		"  auth      %s\n\n",
+		s.version, base, base, s.cfg.Upstream.BaseURL, s.upstream != nil, auth)
 }
 
 func (s *Server) Stop() {

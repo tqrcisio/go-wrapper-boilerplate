@@ -47,6 +47,14 @@ go run ./cmd/server
 curl localhost:7000/health
 ```
 
+Live reload during development (rebuilds on `.go` and `.html` changes, the
+latter for wrappers that embed an HTML front):
+
+```bash
+go install github.com/air-verse/air@latest
+air
+```
+
 ## Deploy
 
 `release.yml` runs semantic-release on push to `main`, then deploys on a
